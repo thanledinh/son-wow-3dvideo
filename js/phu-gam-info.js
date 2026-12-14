@@ -427,3 +427,45 @@ addEventListener("resize", onScroll);
 turn();
 place();
 route.classList.add("is-on");
+
+// ----- video quy trình tự chạy (người dùng: "mở ra là tự chạy khỏi bấm") -----
+// Cuộn tới thì phát, cuộn khỏi thì dừng. Trình duyệt chỉ cho phát CÓ TIẾNG nếu người xem đã chạm trang: lần chạm đầu
+// (nút START) "mở khóa" thẻ video bằng play() rồi pause() ngay trong cú chạm, iOS Safari nhờ vậy cho phát tiếng về sau.
+// Chưa chạm lần nào (vào bằng link #quy-trinh) thì phát tắt tiếng, chạm một cái là có tiếng.
+{
+  const clip = document.querySelector(".clip-video");
+  if (clip && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let unlocked = false;
+    let inView = false;
+    let auto = false;                              // lần phát này do trang tự bật (không phải người xem bấm)
+    let userPaused = false;                        // người xem tự bấm dừng: không tự bật lại cho tới khi cuộn đi rồi quay lại
+    let leaving = false;
+    const start = () => {
+      if (!inView || userPaused || !clip.paused) return;
+      auto = true;
+      clip.muted = !unlocked;
+      clip.play().catch(() => {
+        clip.muted = true;                         // bị chặn phát có tiếng: phát tắt tiếng
+        clip.play().catch(() => { auto = false; });
+      });
+    };
+    addEventListener("click", () => {
+      unlocked = true;
+      if (!clip.paused) { if (auto) clip.muted = false; return; }
+      if (inView) return start();
+      clip.muted = false;
+      clip.play().catch(() => {});
+      clip.pause();
+    }, { once: true, capture: true });
+    clip.addEventListener("pause", () => {
+      if (!leaving && inView && !clip.ended) userPaused = true;
+      leaving = false;
+    });
+    new IntersectionObserver(([e]) => {
+      inView = e.intersectionRatio >= 0.6;
+      if (inView) return start();
+      userPaused = false;
+      if (!clip.paused) { leaving = true; clip.pause(); }
+    }, { threshold: [0, 0.6] }).observe(clip);
+  }
+}
